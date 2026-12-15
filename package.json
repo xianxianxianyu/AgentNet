@@ -1,0 +1,32 @@
+{
+  "name": "agentnet",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Distributed Super-Agent Network & White-Box DSH Runtime — Four-Network Zero-Trust MTA Router, Cache-Invariant Background Truth, Zero-Credential LayerFS Hands & Pixel-Bento Switchboard.",
+  "homepage": "https://github.com/xianxianxianyu/AgentNet#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/xianxianxianyu/AgentNet.git"
+  },
+  "bugs": {
+    "url": "https://github.com/xianxianxianyu/AgentNet/issues"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "workspaces": [
+    "packages/*"
+  ],
+  "bin": {
+    "agentnet": "./packages/cli/bin/agentnet.mjs",
+    "agentnetd": "./packages/daemon/bin/agentnetd.mjs"
+  },
+  "scripts": {
+    "build:dashboard": "node packages/dashboard/build.mjs",
+    "start": "node packages/daemon/bin/agentnetd.mjs",
+    "doctor": "node scripts/doctor.mjs",
+    "test": "node scripts/doctor.mjs --test"
+  }
+}
