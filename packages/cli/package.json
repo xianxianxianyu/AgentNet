@@ -1,0 +1,17 @@
+{
+  "name": "@agentnet/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Standalone zero-dependency AgentNet CLI (<30ms startup, HTTP/UDS client)",
+  "bin": {
+    "agentnet": "./bin/agentnet.mjs"
+  },
+  "exports": {
+    ".": "./bin/agentnet.mjs",
+    "./http-client": "./src/http-client.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
