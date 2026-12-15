@@ -1,0 +1,13 @@
+{
+  "name": "@agentnet/protocol",
+  "version": "1.0.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "Shared AgentNet constants, Exchange addressing parser, message/trace schemas, and error codes.",
+  "engines": {
+    "node": ">=20"
+  },
+  "exports": {
+    ".": "./src/index.mjs"
+  }
+}
