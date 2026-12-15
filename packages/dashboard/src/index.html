@@ -1,0 +1,767 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AgentNet v4 // Obsidian Pixel-Bento Console</title>
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div id="app" class="an-shell">
+    <!-- Column 1: Left Roster & Route Cohort Sidebar (~268px) -->
+    <aside class="an-col-left" id="an-col-left">
+      <div class="an-brand-block">
+        <button id="btn-brand-home" class="an-brand-title" type="button">
+          <span class="an-pixel-mark" aria-hidden="true"></span>
+          <span class="an-brand-text">AGENTNET <span class="an-v4-tag">// V4</span></span>
+        </button>
+        <div class="an-brand-meta">
+          <span class="an-live-dot" id="an-live-dot"></span>
+          <span id="an-port-label" class="mono">:4847</span>
+          <span id="sse-pill" class="an-mini-pill">SSE</span>
+          <div class="an-unlock-wrap" id="an-unlock-wrap">
+            <button id="btn-an-unlock" class="an-auth-pill local" type="button" title="鉴权状态">LOCAL · 本机免密</button>
+            <div id="an-unlock-popover" class="an-popover hidden">
+              <div class="an-popover-title" id="an-unlock-title">本地免密或远程 Token</div>
+              <div class="muted" id="an-unlock-desc" style="font-size:11px;margin-bottom:8px">本机回环同源请求自动签发 admin 权限；跨网关访问时请粘贴 admin.token。</div>
+              <form id="an-unlock-form">
+                <input id="an-admin-token-input" type="password" placeholder="粘贴 admin.token..." autocomplete="off">
+                <div class="an-popover-actions">
+                  <button type="submit" class="an-btn-primary">解锁</button>
+                  <button type="button" id="btn-an-lock" class="an-btn-ghost hidden">清除</button>
+                  <button type="button" id="btn-an-unlock-close" class="an-btn-ghost">关闭</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3-Mode Segmented Pill Switcher -->
+      <div class="an-mode-switch" role="tablist" aria-label="视图切换">
+        <button id="btn-an-mode-canvas" class="an-mode-pill active" type="button" data-mode="canvas">路由画布 Canvas</button>
+        <button id="btn-an-mode-stage" class="an-mode-pill" type="button" data-mode="stage">工作台 Stage</button>
+        <button id="btn-an-mode-telemetry" class="an-mode-pill" type="button" data-mode="telemetry">效能矩阵</button>
+      </div>
+
+      <!-- Super Agents Entity Roster -->
+      <section class="an-bento-card an-roster-card">
+        <div class="an-card-head">
+          <span class="an-label-caps">SUPER AGENTS <span id="an-agents-count" class="an-count-chip">0</span></span>
+          <button id="btn-an-new-agent" class="an-btn-chip" type="button">+ 新建 Super Agent</button>
+        </div>
+        <div class="an-roster-search-row">
+          <input id="an-agent-filter" type="search" placeholder="筛选 Super Agent...">
+        </div>
+        <div id="an-sidebar-list" class="an-roster-list"></div>
+      </section>
+
+      <!-- Route Cohort & Sandbox Filter Builder -->
+      <section class="an-bento-card an-cohort-card">
+        <div class="an-card-head">
+          <span class="an-label-caps">ROUTE COHORT FILTERS</span>
+          <button id="btn-an-clear-cohort" class="an-link-tiny" type="button">重置</button>
+        </div>
+        <div id="an-cohort-pills" class="an-cohort-pills">
+          <button class="an-cohort-pill" type="button" data-cohort="fast_path">
+            <span>⚡ Fast-Path 直通</span>
+            <span id="cohort-cnt-fast" class="mono tabular">0</span>
+          </button>
+          <button class="an-cohort-pill" type="button" data-cohort="slow_path">
+            <span>🧠 Router 批处理</span>
+            <span id="cohort-cnt-batch" class="mono tabular">0</span>
+          </button>
+          <button class="an-cohort-pill" type="button" data-cohort="speculative">
+            <span>🧪 LayerFS 投机</span>
+            <span id="cohort-cnt-spec" class="mono tabular">0</span>
+          </button>
+          <button class="an-cohort-pill" type="button" data-cohort="tenant">
+            <span>🛡️ 防蒸馏租户</span>
+            <span id="cohort-cnt-tenant" class="mono tabular">0</span>
+          </button>
+        </div>
+        <div class="an-scope-switch" id="an-scope-switch">
+          <button type="button" class="an-scope-btn active" data-scope="all">All</button>
+          <button type="button" class="an-scope-btn" data-scope="local">Local</button>
+          <button type="button" class="an-scope-btn" data-scope="peers">Peers / BYOM</button>
+        </div>
+        <button id="btn-an-connect-peer" class="an-btn-full" type="button">⇄ 节点网格 &amp; 团队网关</button>
+      </section>
+    </aside>
+
+    <!-- Column 2: Center Multi-Panel Bento Stage (flex: 1) -->
+    <main class="an-col-center" id="an-col-center">
+      <!-- Stage Top Bar -->
+      <header class="an-stage-topbar">
+        <div class="an-stage-title-wrap">
+          <h1 id="an-stage-title" class="an-stage-title">未选择 Agent</h1>
+          <span id="an-stage-sub" class="an-stage-sub mono">Select or create a Super Agent</span>
+        </div>
+        <div class="an-thread-chips" id="an-thread-chips">
+          <button class="an-thread-chip active" type="button" data-thread="all">All Threads</button>
+        </div>
+        <div class="an-stage-actions">
+          <button id="btn-an-demo-walkthrough" class="an-btn-emerald" type="button">▶ 演示工具联动流转</button>
+          <button id="btn-an-trigger-spec" class="an-btn-amber" type="button">🧪 触发投机试修</button>
+          <button id="btn-an-refresh" class="an-btn-ghost" type="button" title="刷新快照">↻</button>
+        </div>
+      </header>
+
+      <!-- Mode A: 工作台 Stage -->
+      <section id="an-mode-stage" class="an-mode-view hidden">
+        <!-- Panel A1: DSH Kernel & Fast-Path Synergy -->
+        <div class="an-bento-card an-synergy-card">
+          <div class="an-synergy-head">
+            <div>
+              <div class="an-label-caps">DSH KERNEL &amp; FAST-PATH SYNERGY</div>
+              <div class="an-synergy-headline">
+                <span id="an-fastpath-pct" class="an-big-num mono tabular">0%</span>
+                <span class="an-big-sub">Fast-Path Bypass · <strong id="an-saved-tokens" class="mono tabular">0</strong> Router Tokens Saved</span>
+              </div>
+            </div>
+            <div class="an-synergy-pixelbar-wrap">
+              <div class="an-label-caps">24-CELL KERNEL SHARE</div>
+              <div id="an-synergy-pixelbar" class="an-24-pixel-bar"></div>
+            </div>
+          </div>
+          <div class="an-stat-grid-6">
+            <div class="an-stat-cell"><span class="an-label-caps">ACTIVE THREADS</span><strong id="kpi-threads" class="mono tabular">0</strong></div>
+            <div class="an-stat-cell"><span class="an-label-caps">AVG BATCH</span><strong id="kpi-batch" class="mono tabular">0.0</strong></div>
+            <div class="an-stat-cell"><span class="an-label-caps">FAST HITS</span><strong id="kpi-fast-hits" class="mono tabular">0</strong></div>
+            <div class="an-stat-cell"><span class="an-label-caps">WORKERS</span><strong id="kpi-workers" class="mono tabular">0</strong></div>
+            <div class="an-stat-cell"><span class="an-label-caps">0-TOK FILTERED</span><strong id="kpi-filtered" class="mono tabular">0</strong></div>
+            <div class="an-stat-cell"><span class="an-label-caps">CAS BLOBS</span><strong id="kpi-blobs" class="mono tabular">0</strong></div>
+          </div>
+        </div>
+
+        <!-- Panel A2: Parallel Worker Sandbox Pool & Thread Takeover -->
+        <div class="an-bento-card">
+          <div class="an-card-head">
+            <span class="an-label-caps">PARALLEL WORKER SANDBOX POOL &amp; THREAD TAKEOVER</span>
+            <span id="an-pool-summary" class="an-mono-badge mono">0 active</span>
+          </div>
+          <div id="an-worker-pool-grid" class="an-worker-grid"></div>
+        </div>
+
+        <!-- Panel A2.5: 3-Layer Cache-Invariant Background Truth -->
+        <div id="an-bg-truth-card" class="an-bento-card an-bg-truth-card">
+          <div class="an-card-head">
+            <span class="an-label-caps">3-LAYER BACKGROUND TRUTH (BG-BASE / YAMATO DELTAS)</span>
+            <span id="an-bg-epoch-badge" class="an-mono-badge mono">Epoch v1 · +0 deltas</span>
+          </div>
+          <div id="an-bg-truth-meta" class="an-bg-meta mono muted">No Background Truth snapshot loaded yet.</div>
+          <div id="an-bg-deltas-list" class="an-bg-deltas-list"></div>
+          <div id="an-bg-spills-row" class="an-bg-spills-row"></div>
+        </div>
+
+        <!-- Panel A3: Unified Multi-Channel Stream & Composer -->
+        <div class="an-bento-card an-stream-card">
+          <div class="an-card-head">
+            <span class="an-label-caps">UNIFIED MULTI-CHANNEL STREAM</span>
+            <span id="an-stream-filter-label" class="an-mono-badge mono">ALL CHANNELS</span>
+          </div>
+          <div id="an-stream-list" class="an-stream-list"></div>
+          <form id="an-composer-form" class="an-composer">
+            <div class="an-composer-controls">
+              <select id="an-composer-channel" aria-label="渠道">
+                <option value="cli">CLI</option>
+                <option value="im">IM (≤100w)</option>
+                <option value="github_pr">GitHub PR</option>
+              </select>
+              <input id="an-composer-thread" type="text" placeholder="可选 Thread ID (如 pr:repo#114)">
+            </div>
+            <div class="an-composer-row">
+              <textarea id="an-composer-input" rows="2" placeholder="向当前 Super Agent 发送 Trigger（复用已有 Thread 将走 0-Token Fast-Path 直通）..."></textarea>
+              <button id="btn-an-send" class="an-btn-primary" type="submit">发送 Trigger</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- Mode B: 路由画布 Canvas (Snapzy 2-Tier Live Dispatch Board + Causal Topology Tree) -->
+      <section id="an-mode-canvas" class="an-mode-view">
+        <div class="an-bento-card an-canvas-card">
+          <div class="an-canvas-toolbar">
+            <div class="an-canvas-subtoggle" role="tablist" aria-label="画布子视图">
+              <button id="btn-an-canvas-board" class="an-subpill active" type="button" data-subview="board">分拣流转板 Board</button>
+              <button id="btn-an-canvas-tree" class="an-subpill" type="button" data-subview="tree">因果拓扑树 Trace Tree</button>
+            </div>
+            <div class="an-canvas-legend" id="an-canvas-legend">
+              <span class="an-leg-item"><i class="dot green"></i>Fast-Path ⚡</span>
+              <span class="an-leg-item"><i class="dot blue"></i>Router 分拣</span>
+              <span class="an-leg-item"><i class="dot orange"></i>You 拍板</span>
+            </div>
+            <div class="an-canvas-btns">
+              <button id="btn-an-canvas-new-agent" class="an-btn-primary" type="button">+ 新建 Super Agent</button>
+              <button id="btn-an-oauth-vault" class="an-btn-chip" type="button">🎛 模型与总控</button>
+              <button id="btn-an-demo-triage" class="an-btn-emerald" type="button">▶ 演示 Inbox 自动分拣流</button>
+            </div>
+          </div>
+
+          <!-- Sub-view 1: Snapzy 2-Tier Live Dispatch Board -->
+          <div id="an-snapzy-board" class="an-snapzy-board">
+            <!-- Top Row: Inbox -> Router -> You -->
+            <div class="an-snapzy-top-row">
+              <!-- Hub 1: Inbox -->
+              <section id="an-hub-inbox" class="an-hub-card an-hub-inbox">
+                <div class="an-hub-head">
+                  <div class="an-hub-title-group">
+                    <span class="an-px-glyph inbox" aria-hidden="true"></span>
+                    <div>
+                      <div class="an-hub-title">Inbox</div>
+                      <div class="an-hub-sub">CLI, chat and triggers</div>
+                    </div>
+                  </div>
+                  <span id="an-inbox-count" class="an-count-chip mono tabular">0</span>
+                </div>
+                <form id="an-inbox-drop-form" class="an-inbox-drop-form">
+                  <input id="an-inbox-input" type="text" placeholder="向 Inbox 投递新事项...">
+                  <div class="an-inbox-drop-controls">
+                    <select id="an-inbox-source" aria-label="来源渠道">
+                      <option value="cli">CLI</option>
+                      <option value="im">IM</option>
+                      <option value="github_pr">GitHub</option>
+                      <option value="main_chat">Main Chat</option>
+                    </select>
+                    <button id="btn-an-inbox-submit" class="an-btn-primary" type="submit">投递</button>
+                  </div>
+                </form>
+                <div id="an-inbox-list" class="an-hub-list"></div>
+              </section>
+
+              <!-- Horizontal SVG Conduit: Inbox o━━━o Router -->
+              <div id="an-conduit-in-router" class="an-h-conduit" aria-hidden="true">
+                <svg id="an-svg-in-router" viewBox="0 0 44 40" preserveAspectRatio="none"></svg>
+              </div>
+
+              <!-- Hub 2: Router (Dispatcher) -->
+              <section id="an-hub-router" class="an-hub-card an-hub-router">
+                <div class="an-hub-head">
+                  <div class="an-hub-title-group">
+                    <span class="an-px-glyph router" aria-hidden="true"></span>
+                    <div>
+                      <div class="an-hub-title">Router</div>
+                      <div class="an-hub-sub">Sorts every request</div>
+                    </div>
+                  </div>
+                  <span id="an-router-status-pill" class="an-state-pill working">● Ready</span>
+                </div>
+                <div id="an-router-active-slot" class="an-router-slot">
+                  <span class="mono muted">Reading...</span>
+                </div>
+                <div id="an-router-recent" class="an-hub-list"></div>
+              </section>
+
+              <!-- Horizontal SVG Conduit: Router o───o You -->
+              <div id="an-conduit-router-you" class="an-h-conduit" aria-hidden="true">
+                <svg id="an-svg-router-you" viewBox="0 0 44 40" preserveAspectRatio="none"></svg>
+              </div>
+
+              <!-- Hub 3: You (Main Chat Escalation) -->
+              <section id="an-hub-you" class="an-hub-card an-hub-you">
+                <div class="an-hub-head">
+                  <div class="an-hub-title-group">
+                    <span class="an-px-glyph you" aria-hidden="true"></span>
+                    <div>
+                      <div class="an-hub-title">You <span class="muted">(主 Chat)</span></div>
+                      <div class="an-hub-sub">When Router isn't sure</div>
+                    </div>
+                  </div>
+                  <span id="an-you-count" class="an-count-chip mono tabular">0</span>
+                </div>
+                <div id="an-you-body" class="an-you-body">
+                  <div class="an-calm-pill">✓ Nothing for you</div>
+                </div>
+              </section>
+            </div>
+
+            <!-- Middle Orthogonal SVG Conduit Bus (Router -> Super Agent Lanes) -->
+            <div id="an-snapzy-bus-wrap" class="an-snapzy-bus-wrap" aria-hidden="true">
+              <svg id="an-snapzy-bus-svg" class="an-snapzy-bus-svg"></svg>
+            </div>
+
+            <!-- Bottom Row: Super Agent Swimlane Columns -->
+            <div id="an-snapzy-lanes" class="an-snapzy-lanes"></div>
+          </div>
+
+          <!-- Sub-view 2: Causal Topology Tree (1-click away) -->
+          <div id="an-causal-tree-wrap" class="an-causal-tree-wrap hidden">
+            <div class="an-tree-controls">
+              <div class="an-canvas-legend">
+                <span class="an-leg-item"><i class="dot green"></i>Fast-Path 0-Tok</span>
+                <span class="an-leg-item"><i class="dot blue"></i>Router Batch</span>
+                <span class="an-leg-item"><i class="dot amber"></i>LayerFS Speculative</span>
+                <span class="an-leg-item"><i class="dot red"></i>Error / Watchdog / Scrub</span>
+              </div>
+              <div class="an-canvas-btns">
+                <button type="button" class="an-btn-ghost" data-cfilter="all">全部</button>
+                <button type="button" class="an-btn-ghost" data-cfilter="errors">仅异常</button>
+                <button type="button" id="btn-an-zoom-in" class="an-btn-ghost">+</button>
+                <button type="button" id="btn-an-zoom-out" class="an-btn-ghost">−</button>
+                <button type="button" id="btn-an-zoom-reset" class="an-btn-ghost">居中</button>
+              </div>
+            </div>
+            <div class="an-canvas-split">
+              <div id="an-canvas-viewport" class="an-canvas-viewport">
+                <svg id="an-canvas-svg" class="an-canvas-svg"></svg>
+              </div>
+              <aside id="an-canvas-inspector" class="an-canvas-inspector">
+                <div class="an-label-caps">CAUSAL &amp; CAS RECALL INSPECTOR</div>
+                <div id="an-canvas-detail-body" class="an-canvas-detail-body">
+                  点击画布节点查看 Causal Trace、Thread 订阅链路与 RefGraph 多跳 CAS 召回。
+                </div>
+              </aside>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Mode C: 效能矩阵 Telemetry & Persona -->
+      <section id="an-mode-telemetry" class="an-mode-view hidden">
+        <div class="an-telemetry-top-grid">
+          <!-- Panel C1: Stacked Pixel-Waffle Cohort Chart -->
+          <div class="an-bento-card">
+            <div class="an-card-head">
+              <span class="an-label-caps">THROUGHPUT BY ROUTE COHORT</span>
+              <span class="an-mono-badge mono">6×6 PIXEL WAFFLE</span>
+            </div>
+            <div id="an-waffle-chart" class="an-waffle-chart"></div>
+          </div>
+
+          <!-- Panel C2: Horizontal Pixel Dot-Matrix Latency & Token Distribution -->
+          <div class="an-bento-card">
+            <div class="an-card-head">
+              <span class="an-label-caps">LATENCY &amp; TOKEN DISTRIBUTION</span>
+              <span class="an-mono-badge mono">MEDIAN ⋮</span>
+            </div>
+            <div id="an-dotmatrix-chart" class="an-dotmatrix-chart"></div>
+          </div>
+        </div>
+
+        <!-- Panel C3: Persona Docs & RouterSession Policy -->
+        <div class="an-bento-card">
+          <div class="an-card-head">
+            <span class="an-label-caps">PERSONA DOCS &amp; ROUTER SESSION POLICY</span>
+            <div class="an-doc-tabs">
+              <button type="button" class="an-doc-tab active" data-doc="SOUL.md">SOUL.md</button>
+              <button type="button" class="an-doc-tab" data-doc="MEMORY.md">MEMORY.md</button>
+              <button type="button" class="an-doc-tab" data-doc="AGENTS.md">AGENTS.md</button>
+            </div>
+          </div>
+          <div class="an-policy-row">
+            <label>Batch Window (ms): <input id="an-policy-batch-ms" type="number" min="10" max="5000" value="200"></label>
+            <label>Max Batch Size: <input id="an-policy-batch-max" type="number" min="1" max="64" value="8"></label>
+            <label>IM Cap (words): <input id="an-policy-im-words" type="number" min="10" max="500" value="100"></label>
+            <button id="btn-an-save-policy" class="an-btn-chip" type="button">更新 Router 策略</button>
+          </div>
+          <textarea id="an-doc-editor" class="an-doc-editor" rows="7" placeholder="选择 Agent 查看或编辑人格/记忆文档..."></textarea>
+          <div class="an-doc-footer">
+            <span id="an-doc-status" class="mono muted">只读或未解锁</span>
+            <button id="btn-an-save-doc" class="an-btn-primary" type="button">保存文档</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Column 3: Right Orca-Style Inspector Dock (~372px) -->
+    <aside class="an-col-right" id="an-col-right">
+      <!-- Panel R1: Agent overview Pixel Identity Card -->
+      <section class="an-bento-card an-overview-card" id="an-overview-card">
+        <div class="an-overview-head">
+          <span class="an-label-caps">AGENT OVERVIEW <span title="DSH Reactive Identity Card">ⓘ</span></span>
+          <div class="an-overview-owner-row">
+            <span id="an-overview-owner" class="an-owner-pill mono">Owner: local</span>
+            <button id="btn-an-cycle-archetype" class="an-icon-btn" type="button" title="切换像素形象">🎨</button>
+          </div>
+        </div>
+
+        <!-- Hero Sprite + Identity + Circular Pause/Resume -->
+        <div class="an-hero-row">
+          <canvas id="an-overview-canvas" class="an-hero-canvas" width="64" height="64"></canvas>
+          <div class="an-hero-info">
+            <div class="an-hero-name-line">
+              <strong id="an-overview-name">Agent</strong>
+              <span id="an-overview-slug" class="an-overview-slug mono"></span>
+              <span id="an-activity-badge" class="an-state-pill idle">IDLE</span>
+            </div>
+            <div id="an-task-title" class="an-task-title">Choosing the next task</div>
+            <div id="an-task-subtitle" class="an-task-subtitle">Listening for triggers</div>
+          </div>
+          <button id="an-pause-btn" class="an-circle-btn" type="button" title="暂停 / 唤醒 Agent">||</button>
+        </div>
+
+        <!-- Dual Progress Bar: 4-Segment + 60-Tick Safety Orange Comb -->
+        <div class="an-progress-block">
+          <div id="an-seg-bar" class="an-seg-bar">
+            <span></span><span></span><span></span><span></span>
+          </div>
+          <div id="an-comb-bar" class="an-comb-bar" aria-label="60-tick token progress comb"></div>
+          <div class="an-progress-meta mono tabular">
+            <span id="an-step-label">STEP 0 OF 4 · 0s</span>
+            <span id="an-tokens-label">0.0K TOKENS</span>
+          </div>
+        </div>
+
+        <!-- Sliding Warm-Amber Inline Approval Card -->
+        <div id="an-approval-card" class="an-approval-card hidden">
+          <div class="an-approval-top">
+            <span class="an-approval-shield">🛡️ REQUIRES APPROVAL</span>
+            <span id="an-approval-meta" class="mono muted">LAYERFS</span>
+          </div>
+          <div id="an-approval-summary" class="an-approval-summary"></div>
+          <div id="an-approval-detail" class="an-approval-detail"></div>
+          <div class="an-approval-actions">
+            <button id="btn-an-decline" class="an-btn-decline" type="button">Decline</button>
+            <button id="btn-an-approve" class="an-btn-approve" type="button">✓ Approve</button>
+          </div>
+        </div>
+
+        <!-- 2x3 TOOLS Bento Mini-Grid -->
+        <div class="an-tools-block">
+          <div class="an-card-head">
+            <span class="an-label-caps">TOOLS</span>
+            <span id="an-tools-uses-label" class="mono muted tabular">0 USES TODAY</span>
+          </div>
+          <div id="an-tools-grid" class="an-tools-grid"></div>
+        </div>
+
+        <!-- Overview Card Footer -->
+        <div class="an-overview-footer">
+          <span id="an-footer-live" class="mono tabular">⋮ | LIVE · 0 ACTIONS TODAY</span>
+          <button id="btn-an-message-agent" class="an-btn-chip" type="button">💬 Message</button>
+        </div>
+      </section>
+
+      <!-- Panel R2: External Semantic Watchdog Card -->
+      <section class="an-bento-card an-watchdog-card" id="an-watchdog-card">
+        <div class="an-card-head">
+          <span class="an-label-caps">SEMANTIC WATCHDOG</span>
+          <div class="an-wd-head-right">
+            <span id="an-wd-health-pill" class="an-state-pill healthy">HEALTHY</span>
+            <button id="btn-an-wd-tick" class="an-btn-chip" type="button">巡检 Tick</button>
+          </div>
+        </div>
+        <div id="an-wd-comb" class="an-wd-comb"></div>
+        <div id="an-wd-diagnosis" class="an-wd-diagnosis">Control Loop active — waiting for worker telemetry.</div>
+        <form id="an-wd-ask-form" class="an-wd-ask-form">
+          <input id="an-wd-question" type="text" placeholder="Ask Watchdog (热诊断 / 策略调优)...">
+          <button class="an-btn-ghost" type="submit">问诊</button>
+        </form>
+      </section>
+
+      <!-- Panel R3: Origin-Shield & 防蒸馏商业卡 -->
+      <section class="an-bento-card an-origin-card" id="an-origin-card">
+        <div class="an-card-head">
+          <span class="an-label-caps">ORIGIN-SHIELD &amp; 防蒸馏网关</span>
+          <button id="btn-an-share-modal" class="an-btn-chip" type="button">🔗 对外分享</button>
+        </div>
+        <div class="an-origin-stats">
+          <div><span class="an-label-caps">PUBLISHED</span><strong id="an-origin-pub-cnt" class="mono tabular">0</strong></div>
+          <div><span class="an-label-caps">TENANTS</span><strong id="an-origin-ten-cnt" class="mono tabular">0</strong></div>
+          <div><span class="an-label-caps">SCRUBBED</span><strong id="an-origin-scrub-cnt" class="mono tabular">0</strong></div>
+        </div>
+        <div id="an-origin-quota-bar" class="an-24-pixel-bar"></div>
+      </section>
+    </aside>
+  </div>
+
+  <!-- Modal: Create Super Agent -->
+  <div id="create-agent-modal" class="an-modal hidden">
+    <div class="an-modal-box">
+      <div class="an-modal-head">
+        <strong>+ 新建 Super Agent</strong>
+        <button type="button" id="btn-close-create-modal" class="an-icon-btn">✕</button>
+      </div>
+      <form id="create-agent-form" class="an-form-stack">
+        <label>Super Agent 名称 (Name)
+          <input id="new-agent-name" required placeholder="如 小鱼 / 架构师 / 论文助手 / PM Helper">
+        </label>
+        <label>子域名标识 (ID / Subdomain)
+          <input id="new-agent-id" required pattern="[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?|[a-z0-9]" placeholder="小写英文/数字/连字符，如 paper-helper">
+          <span class="an-field-hint mono">子域名预览：<span id="new-agent-subdomain-preview">&lt;sa_id&gt;.agents.example.com</span></span>
+        </label>
+        <label>职责简介 (Purpose)
+          <input id="new-agent-role" placeholder="如 论文检索、实验分析与综述撰写">
+        </label>
+        <label>能力标签 (Capabilities，逗号分隔)
+          <input id="new-agent-caps" placeholder="如 cap:paper,cap:research,cap:writing">
+        </label>
+        <label>像素形象 Archetype
+          <select id="new-agent-archetype">
+            <option value="otto_exec">Otto Exec (西装执行官)</option>
+            <option value="jake_wizard">Jake Wizard (蓝帽炼金师)</option>
+            <option value="cyber_coder">Cyber Coder (护目镜极客)</option>
+            <option value="sentinel_bot">Sentinel (天线哨兵)</option>
+          </select>
+        </label>
+        <div id="new-agent-model-hint" class="an-field-hint mono muted">默认继承 DSH Switchboard 当前 Lead / Partner 模型配置</div>
+        <div id="new-agent-error" class="an-sb-probe-banner err hidden"></div>
+        <div class="an-modal-actions" style="display:flex;gap:8px;justify-content:flex-end">
+          <button type="button" id="btn-cancel-create-modal" class="an-btn-ghost">取消</button>
+          <button type="submit" id="btn-submit-create-agent" class="an-btn-primary">创建 Super Agent</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: PeerMesh & Upstream Gateway -->
+  <div id="connect-peer-modal" class="an-modal hidden">
+    <div class="an-modal-box">
+      <div class="an-modal-head">
+        <strong>节点网格 &amp; 团队上游网关 (Ed25519 PeerMesh)</strong>
+        <button type="button" id="btn-close-peer-modal" class="an-icon-btn">✕</button>
+      </div>
+      <div class="an-form-stack">
+        <div id="peer-local-identity" class="mono an-code-box">Loading node identity...</div>
+        <div class="an-form-row">
+          <select id="peer-upstream-select"><option value="">无上游网关</option></select>
+          <button type="button" id="btn-save-upstream" class="an-btn-chip">保存上游</button>
+        </div>
+        <div id="peer-modal-list" class="an-code-box"></div>
+        <form id="peer-add-form" class="an-form-stack">
+          <input id="peer-add-id" placeholder="Peer ID (如 team-node)" required>
+          <input id="peer-add-url" placeholder="Peer URL (如 http://127.0.0.1:4848)" required>
+          <input id="peer-add-pubkey" placeholder="Ed25519 Public Key PEM">
+          <button type="submit" class="an-btn-primary">添加节点</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Published API & TenantLedger Share -->
+  <div id="share-modal" class="an-modal hidden">
+    <div class="an-modal-box">
+      <div class="an-modal-head">
+        <strong>对外分享 / Origin-Shield 防蒸馏租户 API</strong>
+        <button type="button" id="btn-close-share-modal" class="an-icon-btn">✕</button>
+      </div>
+      <div class="an-form-stack">
+        <form id="share-publish-form" class="an-form-row">
+          <input id="share-slug" placeholder="Slug (如 code-audit)" required>
+          <input id="share-credits" type="number" min="0" value="1" style="width:90px">
+          <button type="submit" class="an-btn-primary">发布能力</button>
+        </form>
+        <div id="share-published-list" class="an-code-box"></div>
+        <form id="share-tenant-form" class="an-form-row">
+          <input id="share-tenant-id" placeholder="租户 ID (如 acme)" required>
+          <input id="share-tenant-credits" type="number" min="1" value="100" style="width:90px">
+          <button type="submit" class="an-btn-emerald">签发租户 Key</button>
+        </form>
+        <div id="share-new-token-box" class="an-code-box hidden mono"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Multi-Hop CAS RefGraph Recall -->
+  <div id="recall-modal" class="an-modal hidden">
+    <div class="an-modal-box">
+      <div class="an-modal-head">
+        <strong>RefGraph 多跳 CAS 召回 (Inline &amp; Spill)</strong>
+        <button type="button" id="btn-close-recall-modal" class="an-icon-btn">✕</button>
+      </div>
+      <pre id="recall-modal-body" class="an-code-pre mono"></pre>
+    </div>
+  </div>
+
+  <!-- Modal: Routing Provenance Inspector -->
+  <div id="provenance-modal" class="an-modal hidden">
+    <div class="an-modal-box an-prov-modal-box">
+      <div class="an-modal-head">
+        <div class="an-prov-head-meta">
+          <span id="prov-source-badge" class="an-ch-badge mono">CLI</span>
+          <span id="prov-age" class="mono muted">◷ now</span>
+        </div>
+        <button type="button" id="btn-close-prov-modal" class="an-icon-btn">✕</button>
+      </div>
+      <h2 id="prov-title" class="an-prov-title">Task Title</h2>
+      <div class="an-prov-summary-wrap">
+        <div id="prov-summary" class="an-prov-summary"></div>
+        <div class="an-prov-expand-row">
+          <button type="button" id="btn-prov-expand" class="an-btn-ghost">展开 CAS / 执行详情</button>
+        </div>
+        <pre id="prov-detail-pre" class="an-code-pre mono hidden"></pre>
+      </div>
+      <div class="an-prov-grid">
+        <div class="an-prov-col">
+          <div class="an-prov-kv"><span class="an-label-caps">From</span><strong id="prov-from" class="mono">owner</strong></div>
+          <div class="an-prov-kv"><span class="an-label-caps">Source</span><strong id="prov-source" class="mono">cli</strong></div>
+          <div class="an-prov-kv"><span class="an-label-caps">Received</span><strong id="prov-received" class="mono">-</strong></div>
+        </div>
+        <div class="an-prov-col">
+          <div class="an-prov-kv"><span class="an-label-caps">Status</span><strong id="prov-status" class="mono">sorted</strong></div>
+          <div class="an-prov-kv"><span class="an-label-caps">Super Agent</span><strong id="prov-agent" class="mono">-</strong></div>
+          <div class="an-prov-kv"><span class="an-label-caps">Sandbox / Worker</span><strong id="prov-sandbox" class="mono">dir</strong></div>
+          <div class="an-prov-kv"><span class="an-label-caps">Why (路由依据)</span><strong id="prov-why">-</strong></div>
+          <div class="an-prov-kv"><span class="an-label-caps">Sorted by</span><strong id="prov-sorted-by" class="mono">-</strong></div>
+          <div class="an-prov-kv"><span class="an-label-caps">Route Mode / Router LLMs</span><strong id="prov-route-mode" class="mono">-</strong></div>
+          <div class="an-prov-kv"><span class="an-label-caps">Lead Session</span><strong id="prov-lead-session" class="mono">-</strong></div>
+        </div>
+      </div>
+      <form id="prov-reply-form" class="an-prov-reply-form">
+        <input id="prov-reply-input" type="text" placeholder="在 You (主 Chat) 直接拍板回复或附注理由...">
+        <button id="btn-prov-reply-send" class="an-btn-emerald" type="submit">主 Chat 拍板回复</button>
+      </form>
+      <div class="an-prov-actions">
+        <button type="button" id="btn-prov-open-stage" class="an-btn-primary">进入对话 Stage</button>
+        <div class="an-prov-reassign-group">
+          <select id="prov-reassign-select" aria-label="改派目标 Super Agent"></select>
+          <button type="button" id="btn-prov-reassign" class="an-btn-chip">改派给其他 Agent</button>
+        </div>
+        <button type="button" id="btn-prov-escalate" class="an-btn-amber">转交 You 主 Chat</button>
+        <button type="button" id="btn-prov-replay" class="an-btn-ghost">重放 Replay</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Models & Switchboard (CC Switch + Multi-OAuth Vault, Brain Only) -->
+  <div id="oauth-vault-modal" class="an-modal hidden">
+    <div class="an-modal-box an-modal-wide an-modal-switchboard">
+      <div class="an-modal-head">
+        <div>
+          <strong>Models &amp; Switchboard（渠道与主从总控）</strong>
+          <div class="muted" style="font-size:11px">
+            所有 API Key 与 OAuth 授权仅保存在 DSH Brain（.credentials.yaml），路由与角色槽位写入无密补丁；子进程与 LayerFS Hand 强制隔离。
+          </div>
+        </div>
+        <button type="button" id="btn-close-oauth-modal" class="an-icon-btn">✕</button>
+      </div>
+
+      <!-- Top Section: Role Slots Bar (Lead / Partner / Watchdog) -->
+      <section id="sb-roles-section" class="an-sb-section">
+        <div class="an-card-head">
+          <span class="an-label-caps">ROLE SLOTS · 主从调度槽位</span>
+          <div class="an-sb-role-controls">
+            <label class="an-sb-checkbox">
+              <input type="checkbox" id="sb-apply-running">
+              <span>同步热切运行中会话（可能重置长会话 KV Cache）</span>
+            </label>
+            <button type="button" id="btn-sb-save-roles" class="an-btn-primary">保存槽位</button>
+          </div>
+        </div>
+        <div id="sb-roles-grid" class="an-sb-role-grid"></div>
+      </section>
+
+      <!-- Single-Page Add / Edit Provider Drawer -->
+      <section id="sb-editor-panel" class="an-sb-editor hidden">
+        <div class="an-card-head">
+          <strong id="sb-editor-title">新增模型渠道</strong>
+          <button type="button" id="btn-sb-close-editor" class="an-icon-btn">✕</button>
+        </div>
+        <div id="sb-preset-chips" class="an-sb-preset-bar"></div>
+        <div id="sb-preset-hint" class="muted" style="font-size:11px"></div>
+        <form id="sb-provider-form" class="an-form-stack">
+          <div class="an-form-row">
+            <label>显示名称
+              <input id="sb-ed-name" type="text" required placeholder="例如 Codex 主力中转站">
+            </label>
+            <label>Base URL
+              <input id="sb-ed-baseurl" type="text" required placeholder="填写网关地址，通常以 /v1 结尾">
+            </label>
+          </div>
+          <label>API Key
+            <div class="an-sb-key-wrap">
+              <input id="sb-ed-apikey" type="password" autocomplete="new-password" placeholder="粘贴 API Key (sk-...)">
+              <button type="button" id="btn-sb-toggle-eye" class="an-btn-ghost" title="显示 / 隐藏密钥">👁</button>
+            </div>
+          </label>
+          <details id="sb-advanced-details" class="an-sb-advanced">
+            <summary>高级协议与模型目录配置 (Advanced)</summary>
+            <div class="an-form-stack" style="margin-top:8px">
+              <div class="an-form-row">
+                <label>Provider ID
+                  <input id="sb-ed-id" type="text" placeholder="自动生成，如 codex-relay">
+                </label>
+                <label>协议 (api)
+                  <select id="sb-ed-api">
+                    <option value="openai-responses">openai-responses (Responses /v1)</option>
+                    <option value="openai-completions">openai-completions (Chat /v1)</option>
+                    <option value="anthropic-messages">anthropic-messages (Messages)</option>
+                    <option value="google-generative-ai">google-generative-ai (Gemini)</option>
+                  </select>
+                </label>
+                <label>凭据引用变量 (apiKeyEnv)
+                  <input id="sb-ed-apikey-env" type="text" placeholder="留空自动生成 AGENTNET_PROVIDER_*">
+                </label>
+              </div>
+              <label>模型列表 (逗号分隔模型 ID 或 JSON 数组)
+                <textarea id="sb-ed-models" rows="3" class="mono" placeholder='gpt-6.3-astra 或 [{"id":"gpt-6.3-astra","contextWindow":272000,"maxTokens":128000}]'></textarea>
+              </label>
+              <label>自定义 Headers (JSON 对象，可选)
+                <input id="sb-ed-headers" type="text" class="mono" placeholder='{"X-Custom-Header":"value"}'>
+              </label>
+            </div>
+          </details>
+          <div id="sb-editor-probe-result" class="an-sb-probe-banner hidden"></div>
+          <div class="an-modal-actions" style="display:flex;gap:8px;justify-content:flex-end">
+            <button type="button" id="btn-sb-probe-draft" class="an-btn-amber">⚡ 真实验活测速</button>
+            <button type="button" id="btn-sb-cancel-editor" class="an-btn-ghost">取消</button>
+            <button type="submit" id="btn-sb-save-provider" class="an-btn-emerald">保存渠道</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Bottom Section: CC Switch-Style Provider Pool -->
+      <section class="an-sb-section">
+        <div class="an-card-head">
+          <div class="an-sb-pool-tabs" role="tablist">
+            <button type="button" class="an-subpill active" data-sb-tab="all">全部</button>
+            <button type="button" class="an-subpill" data-sb-tab="api">API / 中转站</button>
+            <button type="button" class="an-subpill" data-sb-tab="oauth">官方订阅 OAuth</button>
+          </div>
+          <button type="button" id="btn-sb-add-provider" class="an-btn-primary">+ 新增渠道</button>
+        </div>
+        <div id="oauth-vault-list" class="an-vault-list"></div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Modal: White-Box Worker Inspector (SurfaceSnapshot / Spill / LayerFS Hand / Steer) -->
+  <div id="worker-inspector-modal" class="an-modal hidden">
+    <div class="an-modal-box an-modal-wide">
+      <div class="an-modal-head">
+        <div>
+          <strong id="wk-ins-title">Worker White-Box Inspector</strong>
+          <div id="wk-ins-pulse-meta" class="mono muted" style="font-size:11px">-</div>
+        </div>
+        <button type="button" id="btn-close-worker-modal" class="an-icon-btn">✕</button>
+      </div>
+      <div class="an-form-stack">
+        <div id="wk-ins-pulse-box" class="an-code-box mono">Loading inline pulse (&lt; 1 KB)...</div>
+        <div class="an-form-row">
+          <form id="wk-steer-form" class="an-form-row" style="flex:2">
+            <input id="wk-steer-input" placeholder="热引导 Steer 指令 (不杀进程实时注入)...">
+            <button type="submit" class="an-btn-primary">Steer</button>
+          </form>
+          <form id="wk-switch-model-form" class="an-form-row" style="flex:2">
+            <input id="wk-switch-model-input" placeholder="anthropic/claude-sonnet-4-6">
+            <button type="submit" class="an-btn-amber">Switch Model</button>
+          </form>
+        </div>
+        <div class="an-surface-tabs">
+          <button type="button" class="an-surface-tab active" data-wsurface="current">Current Surface</button>
+          <button type="button" class="an-surface-tab" data-wsurface="shadowed">Shadowed</button>
+          <button type="button" class="an-surface-tab" data-wsurface="log-only">Log-Only</button>
+          <button type="button" class="an-surface-tab" data-wsurface="hand">Brain-Hand Diff</button>
+        </div>
+        <div id="wk-ins-spills" class="an-spill-row"></div>
+        <div id="wk-ins-hand-actions" class="an-modal-actions hidden">
+          <button type="button" id="btn-wk-hand-fork" class="an-btn-chip">Fork Hand</button>
+          <button type="button" id="btn-wk-hand-publish" class="an-btn-emerald">Publish Hand</button>
+          <button type="button" id="btn-wk-hand-discard" class="an-btn-amber">Discard Hand</button>
+        </div>
+        <pre id="wk-ins-pre" class="an-code-pre mono"></pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Pill -->
+  <div id="toast" class="an-toast hidden">
+    <span id="toast-msg"></span>
+    <button id="toast-action" class="an-btn-chip hidden" type="button"></button>
+  </div>
+
+  <script src="./pixel-sprites.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

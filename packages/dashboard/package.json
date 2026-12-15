@@ -1,0 +1,13 @@
+{
+  "name": "@agentnet/dashboard",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Obsidian Pixel-Bento Console, Snapzy Causal Routing Canvas & CC-Switch Model Switchboard UI",
+  "scripts": {
+    "build": "node ./build.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
