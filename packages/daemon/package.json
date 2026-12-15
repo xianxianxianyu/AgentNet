@@ -1,0 +1,17 @@
+{
+  "name": "@agentnet/daemon",
+  "version": "1.0.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "Standalone AgentNet daemon (agentnetd): MTA/Exchange router, AuthGate, CAS BlobStore, PeerMesh, TenantLedger, TraceScrubber, Runner supervisor, Sandbox/Obscura drivers, and OS daemon service.",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "agentnetd": "./bin/agentnetd.mjs"
+  },
+  "exports": {
+    ".": "./src/server.mjs",
+    "./service": "./src/daemon-service.mjs"
+  }
+}

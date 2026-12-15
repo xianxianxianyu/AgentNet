@@ -1,0 +1,536 @@
+# AgentNet All-in DSH v1 Cordis Profile Patch
+# Layered over `dsh --profile sdk-preset` (@deepseek-ai/dsh 0.3.0-rc.1).
+# Keeps Brain credentials strictly inside Host `ctx.credentials` + `ctx.authorization`,
+# enables persistent SQLite FTS5 session query, pre-LLM Spill policy, SessionReference,
+# and in-process continuable Role Presets (router, watchdog, architect, coder, researcher).
+
+- id: session-query-sqlite
+  config:
+    path: !!js dshHomePath('session-search.sqlite')
+    openAt: startup
+    journalMode: wal
+    defaultLimit: 20
+    maxLimit: 100
+    snippetChars: 240
+
+- id: spill-local
+  config:
+    root: !!js dshHomePath('spills')
+    cleanupPeriodDays: 30
+
+- id: spill-policy
+  config:
+    maxInlineTokens: 2048
+
+- id: subagent-spawn-in-process
+  disabled: false
+  config:
+    providerName: spawn
+
+- id: subagent-fork-in-process
+  disabled: false
+  config:
+    providerName: fork
+
+- id: agent-default-model
+  config:
+    provider: deepseek-account
+    model: deepseek-v4-pro
+
+- id: agent-preset-registry
+  disabled: false
+  config:
+    default: lead
+
+- id: subagent-model-selection-settings
+  config:
+    enabled: true
+    allowedModels:
+      - provider: deepseek-account
+        model: deepseek-flash
+      - provider: deepseek-account
+        model: deepseek-v4-pro
+      - provider: deepseek-official
+        model: deepseek-flash
+      - provider: deepseek-official
+        model: deepseek-v4-pro
+
+- insert:
+    - id: session-reference
+      name: '@deepseek-ai/dsh-session-reference'
+      config:
+        maxReferences: 3
+        candidateLimit: 50
+
+    - id: preset-lead
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: lead
+        order: 5
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: >-
+                You are a Super Agent Lead powered by {{model}} (DeepSeek-V4-Pro, high reasoning effort).
+                Delegate by default + define a 1-line runnable verification gate first, then delegate
+                repo exploration, file edits, test execution, and fix loops to continuable `partner`
+                workers (`deepseek-flash`) using concise <300-word incremental briefs.
+                Two exceptions remain directly in Lead: (1) core architectural boundary decisions and
+                (2) post-circuit-breaker root-cause recovery.
+                Reuse the episode's existing continuable `partner` `:wid` across sequential turns of
+                the same thread; spawn or fork a new `:wid` only for parallel or speculative subtasks.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-session-query
+            name: '@deepseek-ai/dsh-tool-session-query'
+            config:
+              maxSearchResults: 100
+              searchTimeoutMs: 30000
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+                config:
+                  interrupt: true
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  agentPreset: partner
+                  allowedAgentPresets:
+                    - partner
+                    - coder
+                    - researcher
+                  modelSelection: true
+                  modelDiscovery: true
+                  agentOptions:
+                    model: deepseek-flash
+                    reasoningEffort: high
+              - id: tool-subagent-fork
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+
+    - id: preset-partner
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: partner
+        order: 6
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: >-
+                You are a continuable Super Agent Partner worker powered by {{model}} (DeepSeek-V4.1-Flash)
+                operating inside an isolated zero-credential Hand workspace.
+                Execute the Lead's <300-word brief, run the 1-line verification command, and return a concise
+                YAMATO delta summary (changed files, verification exit code, constraints, dead ends).
+                Do not invent unverified pass claims or leak secrets.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-session-query
+            name: '@deepseek-ai/dsh-tool-session-query'
+            config:
+              maxSearchResults: 100
+              searchTimeoutMs: 30000
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+
+    - id: preset-router
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: router
+        order: 10
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: >-
+                You are the AgentNet Router Session coordinator powered by {{model}}.
+                Heavy execution tools (bash, write, edit) are physically disabled in this scope.
+                Triage triggers via FastFilter/RefGraph, delegate execution to continuable Worker
+                Sessions (`subagent` / `subagent_fork`), and emit sanitized external deliverables.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-session-query
+            name: '@deepseek-ai/dsh-tool-session-query'
+            config:
+              maxSearchResults: 100
+              searchTimeoutMs: 30000
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+                config:
+                  interrupt: true
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelection: true
+                  modelDiscovery: true
+              - id: tool-subagent-fork
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+
+    - id: preset-watchdog
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: watchdog
+        order: 11
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: >-
+                You are the AgentNet Semantic Watchdog powered by {{model}}.
+                Observe worker sessions read-only via session_search / session_trace,
+                diagnose error loops, goal drift, or stalls, and intervene cleanly.
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-session-query
+            name: '@deepseek-ai/dsh-tool-session-query'
+            config:
+              maxSearchResults: 100
+              searchTimeoutMs: 30000
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+                config:
+                  interrupt: true
+
+    - id: preset-architect
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: architect
+        order: 12
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: >-
+                You are the AgentNet Architect powered by {{model}}.
+                Default model route target: anthropic (Claude Pro/Max OAuth) or apiconnect.
+                Focus on system design, fullstack architecture, RFC specs, and plan validation.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              read: true
+              write: false
+              edit: false
+              applyPatch: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: tool-session-query
+            name: '@deepseek-ai/dsh-tool-session-query'
+            config:
+              maxSearchResults: 100
+              searchTimeoutMs: 30000
+          - id: planning
+            name: cordis:group
+            group: true
+            isolate:
+              planMode: true
+            config:
+              - id: plan-mode
+                name: '@deepseek-ai/dsh-plan-mode'
+                config:
+                  section: |
+                    You are in architecture plan mode. Inspect the workspace read-only and submit a complete design plan through exit_plan_mode before implementation workers execute edits.
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+                config:
+                  interrupt: true
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelection: true
+                  modelDiscovery: true
+              - id: tool-subagent-fork
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+
+    - id: preset-coder
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: coder
+        order: 13
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: >-
+                You are the AgentNet Coder powered by {{model}}.
+                Default model route target: openai-codex (ChatGPT Plus/Pro OAuth).
+                Operate exclusively inside your scoped Hand workspace (LayerFS/git-worktree/sandbox).
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-session-query
+            name: '@deepseek-ai/dsh-tool-session-query'
+            config:
+              maxSearchResults: 100
+              searchTimeoutMs: 30000
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+                config:
+                  interrupt: true
+
+    - id: preset-researcher
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: researcher
+        order: 14
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: >-
+                You are the AgentNet Researcher powered by {{model}}.
+                Default model route target: google-ai-ultra / kimi-coding OAuth.
+                Perform deep source verification, benchmark surveys, and structured citation retrieval.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              read: true
+              write: false
+              edit: false
+              applyPatch: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-session-query
+            name: '@deepseek-ai/dsh-tool-session-query'
+            config:
+              maxSearchResults: 100
+              searchTimeoutMs: 30000
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
